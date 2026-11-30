@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .base import LLMProvider
+from .base import LLMProvider, sniff_image_mime
 
 _GEMINI_TIER = {
     "haiku": "gemini-2.5-flash",
@@ -42,7 +42,7 @@ class GeminiProvider(LLMProvider):
         model = self.genai.GenerativeModel(model_name, system_instruction=system)
         parts = []
         if image_png:
-            parts.append({"mime_type": "image/png", "data": image_png})
+            parts.append({"mime_type": sniff_image_mime(image_png), "data": image_png})
         parts.append(prompt)
         resp = model.generate_content(parts)
         return resp.text or ""

@@ -644,12 +644,17 @@ def test_cli_auto_routes_invoice_to_transaction(tmp_path, capsys):
 
     path = str(tmp_path / "invoice.pdf")
     _make_task_invoice_pdf(path)
-    rc = main([path, "--csv", "-", "--limit", "0"])
+    rc = main([path, "--limit", "0"])
     assert rc == 0
-    out = capsys.readouterr().out
-    assert "transaction" in out
-    assert "line_item" in out or "summary" in out
-    assert "products" not in out.lower()
+    term_out = capsys.readouterr().out
+    assert "transaction" in term_out
+    assert "products" not in term_out.lower()
+
+    rc = main([path, "--csv", "-"])
+    assert rc == 0
+    csv_out = capsys.readouterr().out
+    assert "line_item" in csv_out or "summary" in csv_out
+    assert "products" not in csv_out.lower()
 
 
 def test_transaction_summary_record(tmp_path):

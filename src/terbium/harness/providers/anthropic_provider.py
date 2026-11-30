@@ -5,7 +5,7 @@ import base64
 from typing import Optional
 
 from ..router import MODEL_IDS
-from .base import LLMProvider
+from .base import LLMProvider, sniff_image_mime
 
 
 class AnthropicProvider(LLMProvider):
@@ -35,7 +35,7 @@ class AnthropicProvider(LLMProvider):
                     "type": "image",
                     "source": {
                         "type": "base64",
-                        "media_type": "image/png",
+                        "media_type": sniff_image_mime(image_png),
                         "data": base64.b64encode(image_png).decode("ascii"),
                     },
                 }

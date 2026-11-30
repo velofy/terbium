@@ -9,6 +9,7 @@ a no-op without a key.
 """
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
@@ -37,19 +38,40 @@ def _extract_json(raw: str):
         return None
 
 
+def _normalize_image_bytes(data: bytes) -> bytes:
+    """Keep PNG/JPEG/GIF/WebP bytes untouched; convert other formats to PNG."""
+    if (
+        data.startswith(b"\x89PNG\r\n\x1a\n")
+        or data.startswith(b"\xff\xd8\xff")
+        or data.startswith((b"GIF87a", b"GIF89a"))
+        or (len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+    ):
+        return data
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as im:
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, format="PNG")
+            return buf.getvalue()
+    except Exception:
+        return data
+
+
 def enrich_catalog(rows: List[dict], path: str, images_dir, ai) -> List[dict]:
     provider = vision_provider(ai)
     if provider is None:
         return rows
     tier = ai.force_tier or router.SONNET
+    use_vision = getattr(ai, "has_vision", True)
     for row in rows:
         if row.get("sku") and row.get("materials") and row.get("name"):
             continue                       # deterministic pass already complete
         image = None
-        if images_dir and row.get("image"):
+        if use_vision and images_dir and row.get("image"):
             try:
                 with open(os.path.join(images_dir, row["image"]), "rb") as fh:
-                    image = fh.read()
+                    image = _normalize_image_bytes(fh.read())
             except OSError:
                 image = None
         prompt = (

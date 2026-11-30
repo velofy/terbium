@@ -32,12 +32,16 @@ def _collect_columns(rows: Sequence[Dict[str, Any]]) -> List[str]:
     return keys
 
 
+def _cell_text(val: Any) -> str:
+    return "" if val is None else str(val)
+
+
 def _rich_html(rows: List[Dict[str, Any]]) -> str:
     cols = _collect_columns(rows)
     head_cells = "".join(f"<th>{html.escape(str(c))}</th>" for c in cols)
     body_rows = []
     for row in rows:
-        cells = "".join(f"<td>{html.escape(str(row.get(c, '')))}</td>" for c in cols)
+        cells = "".join(f"<td>{html.escape(_cell_text(row.get(c)))}</td>" for c in cols)
         body_rows.append(f"<tr>{cells}</tr>")
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -76,7 +80,7 @@ def _minimal_html(rows: List[Dict[str, Any]]) -> str:
     lines = ["<html><body><table border='1'>"]
     lines.append("<tr>" + "".join(f"<td>{html.escape(str(c))}</td>" for c in cols) + "</tr>")
     for row in rows:
-        lines.append("<tr>" + "".join(f"<td>{html.escape(str(row.get(c, '')))}</td>" for c in cols) + "</tr>")
+        lines.append("<tr>" + "".join(f"<td>{html.escape(_cell_text(row.get(c)))}</td>" for c in cols) + "</tr>")
     lines.append("</table></body></html>")
     return "\n".join(lines)
 

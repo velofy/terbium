@@ -31,26 +31,29 @@ class XlsxAdapter(DocumentAdapter):
 
     def parse(self, path: str) -> List[Page]:
         wb = load_workbook(path, data_only=True)
-        pages: List[Page] = []
-        for si, ws in enumerate(wb.worksheets):
-            max_row = min(ws.max_row or 0, _MAX_ROWS)
-            max_col = min(ws.max_column or 0, _MAX_COLS)
-            if max_row == 0 or max_col == 0:
-                pages.append(Page(index=si, width=0, height=0, source_kind="xlsx"))
-                continue
-            grid = [[_s(ws.cell(r, c).value) for c in range(1, max_col + 1)] for r in range(1, max_row + 1)]
-            # propagate merged header/label cells across their range
-            for rng in ws.merged_cells.ranges:
-                tl = _s(ws.cell(rng.min_row, rng.min_col).value)
-                for r in range(rng.min_row, min(rng.max_row, max_row) + 1):
-                    for c in range(rng.min_col, min(rng.max_col, max_col) + 1):
-                        grid[r - 1][c - 1] = tl
-            grid = _trim(grid)
-            table = _grid_to_table(grid, si, title=ws.title)
-            pages.append(
-                Page(index=si, width=0, height=0, source_kind="xlsx", native_tables=[table] if table else [])
-            )
-        return pages
+        try:
+            pages: List[Page] = []
+            for si, ws in enumerate(wb.worksheets):
+                max_row = min(ws.max_row or 0, _MAX_ROWS)
+                max_col = min(ws.max_column or 0, _MAX_COLS)
+                if max_row == 0 or max_col == 0:
+                    pages.append(Page(index=si, width=0, height=0, source_kind="xlsx"))
+                    continue
+                grid = [[_s(ws.cell(r, c).value) for c in range(1, max_col + 1)] for r in range(1, max_row + 1)]
+                # propagate merged header/label cells across their range
+                for rng in ws.merged_cells.ranges:
+                    tl = _s(ws.cell(rng.min_row, rng.min_col).value)
+                    for r in range(rng.min_row, min(rng.max_row, max_row) + 1):
+                        for c in range(rng.min_col, min(rng.max_col, max_col) + 1):
+                            grid[r - 1][c - 1] = tl
+                grid = _trim(grid)
+                table = _grid_to_table(grid, si, title=ws.title)
+                pages.append(
+                    Page(index=si, width=0, height=0, source_kind="xlsx", native_tables=[table] if table else [])
+                )
+            return pages
+        finally:
+            wb.close()
 
 
 def _trim(grid: List[List[Optional[str]]]) -> List[List[Optional[str]]]:

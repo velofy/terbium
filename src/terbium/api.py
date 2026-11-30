@@ -119,7 +119,8 @@ def parse(
             if source_kind == "pdf":
                 _ocr.enrich_pdf_pages(pages, path)
             elif source_kind == "image" and not pages[0].words:
-                pages[0].words = _ocr.ocr_image_words(open(path, "rb").read())
+                with open(path, "rb") as fh:
+                    pages[0].words = _ocr.ocr_image_words(fh.read())
 
     classified_type = doc_type
     class_scores = {}
