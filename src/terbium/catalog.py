@@ -19,6 +19,7 @@ from typing import List, Optional
 
 from .documents.pdf import PdfAdapter
 from .extract import export_images
+from .harness import resolve as _resolve_ai
 from .layout import signals
 from .layout.labels import _segment_row
 from .layout.lines import cluster_lines
@@ -29,6 +30,7 @@ from .schema.product import _looks_like_sku
 _MATERIAL_TERMS = sorted(
     {t for terms in MATERIAL_FAMILIES.values() for t in terms}, key=len, reverse=True
 )
+_MATERIAL_RE = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in _MATERIAL_TERMS) + r")\b")
 _MAT_LABEL = ("ingredients", "composition", "materials", "material", "made of",
               "made from", "crafted from", "fabric")
 
@@ -37,7 +39,7 @@ def _cx(w) -> float:
     return (w.x0 + w.x1) / 2
 
 
-def _caption_lines(page, bbox) -> List[str]:
+def _caption_lines(page, bbox, lines=None, segments=None) -> List[str]:
     """Lines near an image: below, then right, then above (proximity-scored).
 
     Each baseline is split at wide horizontal gaps first so a two-column grid does
@@ -48,33 +50,37 @@ def _caption_lines(page, bbox) -> List[str]:
     icx = (ix0 + ix1) / 2
     radius = 200
     x_lo, x_hi = ix0 - 25, ix1 + 25
+    if segments is None:
+        lns = lines if lines is not None else cluster_lines(page.words)
+        segments = []
+        for ln in lns:
+            for seg in _segment_row(ln):
+                t = seg.text.strip()
+                if t:
+                    cx = sum(w.cx for w in seg.words) / len(seg.words)
+                    segments.append((t, cx, seg.y))
     candidates: List[tuple] = []
-    for ln in cluster_lines(page.words):
-        for seg in _segment_row(ln):
-            t = seg.text.strip()
-            if not t:
-                continue
-            cx = sum(w.cx for w in seg.words) / len(seg.words)
-            cy = seg.y
-            # below (primary): stay in this product's column
-            if x_lo <= cx <= x_hi and iy1 - 6 <= cy <= iy1 + radius:
-                score = abs(cy - iy1) + abs(cx - icx) * 0.3
-                candidates.append((score, t, "below"))
-            # right: only beside the image, not a neighbour's caption row
-            elif ix1 - 10 <= cx <= ix1 + radius and iy0 - 20 <= cy <= iy1 + 20:
-                if cx > x_hi:
-                    score = abs(cx - ix1) + abs(cy - (iy0 + iy1) / 2) * 0.5 + 50
-                    candidates.append((score, t, "right"))
-            # above: wrapped label, same column only
-            elif x_lo <= cx <= x_hi and iy0 - radius <= cy <= iy0 + 6:
-                score = abs(iy0 - cy) + abs(cx - icx) * 0.3 + 80
-                candidates.append((score, t, "above"))
+    for t, cx, cy in segments:
+        # below (primary): stay in this product's column
+        if x_lo <= cx <= x_hi and iy1 - 6 <= cy <= iy1 + radius:
+            score = abs(cy - iy1) + abs(cx - icx) * 0.3
+            candidates.append((score, t, "below"))
+        # right: only beside the image, not a neighbour's caption row
+        elif ix1 - 10 <= cx <= ix1 + radius and iy0 - 20 <= cy <= iy1 + 20:
+            if cx > x_hi:
+                score = abs(cx - ix1) + abs(cy - (iy0 + iy1) / 2) * 0.5 + 50
+                candidates.append((score, t, "right"))
+        # above: wrapped label, same column only
+        elif x_lo <= cx <= x_hi and iy0 - radius <= cy <= iy0 + 6:
+            score = abs(iy0 - cy) + abs(cx - icx) * 0.3 + 80
+            candidates.append((score, t, "above"))
     candidates.sort(key=lambda x: x[0])
     return [c[1] for c in candidates]
 
 
-def _page_lines(page) -> List[str]:
-    return [ln.text for ln in cluster_lines(page.words) if ln.text.strip()]
+def _page_lines(page, lines=None) -> List[str]:
+    lns = lines if lines is not None else cluster_lines(page.words)
+    return [ln.text for ln in lns if ln.text.strip()]
 
 
 _SKU_TOK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/\-]{2,19}$")  # legacy helper
@@ -114,10 +120,11 @@ _STOPWORDS = {"is", "are", "was", "a", "an", "the", "of", "and", "to", "with",
               "for", "from", "in", "on", "each", "we", "our", "that", "this", "by", "its"}
 
 
-def _page_title(page) -> Optional[str]:
+def _page_title(page, lines=None) -> Optional[str]:
     """The largest, short heading on a page: a product or range name when no
     caption label sits under the photo. Prose is rejected via a stopword guard."""
-    lines = [ln for ln in cluster_lines(page.words) if ln.text.strip()]
+    lns = lines if lines is not None else cluster_lines(page.words)
+    lines = [ln for ln in lns if ln.text.strip()]
     if not lines:
         return None
     top = max(ln.max_size for ln in lines)
@@ -163,13 +170,17 @@ def _find_materials(lines: List[str], name: Optional[str]) -> Optional[str]:
             return ln.strip()[:120]
     # otherwise the material terms named anywhere on the page (skip the name line)
     blob = " \n".join(l for l in lines if l != name).lower()
-    found = []
-    for term in _MATERIAL_TERMS:
-        if re.search(r"\b" + re.escape(term) + r"\b", blob) and term not in found:
+    found: List[str] = []
+    seen = set()
+    for m in _MATERIAL_RE.finditer(blob):
+        term = m.group(0)
+        if term not in seen:
+            seen.add(term)
             found.append(term)
+            if len(found) == 3:
+                break
     if found:
-        found.sort(key=lambda t: blob.find(t))
-        return ", ".join(found[:3])
+        return ", ".join(found)
     return None
 
 
@@ -197,12 +208,24 @@ def _deterministic_rows(path: str, images_dir: str, ocr: bool = False, **kw) -> 
     if ocr:
         from .layout import ocr as _ocr
         _ocr.enrich_pdf_pages(list(pages.values()), path)   # fill text on image-only pages
-    titles = {i: _page_title(p) for i, p in pages.items()}
+    clustered = {i: cluster_lines(p.words) for i, p in pages.items()}
+    titles = {i: _page_title(p, lines=clustered[i]) for i, p in pages.items()}
+    page_texts = {i: _page_lines(p, lines=clustered[i]) for i, p in pages.items()}
+    page_segments = {
+        i: [
+            (seg.text.strip(), sum(w.cx for w in seg.words) / len(seg.words), seg.y)
+            for ln in clustered[i]
+            for seg in _segment_row(ln)
+            if seg.text.strip()
+        ]
+        for i in pages
+    }
     rows: List[dict] = []
     for m in manifest:
-        page = pages.get(m["page"] - 1)
-        caption = _caption_lines(page, m["bbox"]) if page else []
-        page_lines = _page_lines(page) if page else []
+        idx = m["page"] - 1
+        page = pages.get(idx)
+        caption = _caption_lines(page, m["bbox"], segments=page_segments[idx]) if page else []
+        page_lines = page_texts[idx] if page else []
         text = caption + page_lines
         rows.append({
             "sku": _find_sku(caption) or _find_sku(page_lines),
@@ -210,7 +233,7 @@ def _deterministic_rows(path: str, images_dir: str, ocr: bool = False, **kw) -> 
             # line from the caption zone (catalogues that print the product
             # name under the photo in body-size type, not as a heading)
             "name": (m["product"]
-                     or _clean_name(titles.get(m["page"] - 1))
+                     or _clean_name(titles.get(idx))
                      or _clean_name(_name_from_lines(caption))),
             "materials": _find_materials(text, m["product"]),
             "dimensions": _find_dimensions(text),
@@ -262,7 +285,7 @@ def _pptx_rows(path: str, images_dir: str, ocr: bool = False, **kw) -> List[dict
     from slide text or (for pure-image slides) from OCR of the picture."""
     from .extract import export_pptx_images
 
-    manifest = export_pptx_images(path, images_dir, ocr=ocr)
+    manifest = export_pptx_images(path, images_dir, ocr=ocr, **kw)
     rows: List[dict] = []
     for m in manifest:
         # Names come only from real slide text; picture-OCR is trusted for a
@@ -362,6 +385,7 @@ def build_catalog(path: str, images_dir: Optional[str] = None, ai=None,
     """
     from .layout import ocr as _ocr
     use_ocr = ocr if isinstance(ocr, bool) else (ocr == "auto" and _ocr.available())
+    ai_cfg = _resolve_ai(ai)
 
     ext = os.path.splitext(path)[1].lower().lstrip(".")
     rows: List[dict] = []
@@ -370,12 +394,12 @@ def build_catalog(path: str, images_dir: Optional[str] = None, ai=None,
     elif ext == "pptx" and images_dir:
         rows = _pptx_rows(path, images_dir, ocr=use_ocr, **kw)
     if not rows:
-        rows = _table_rows(path, ai=ai)
-    elif ai is not None and getattr(ai, "available", False):
+        rows = _table_rows(path, ai=ai_cfg)
+    elif ai_cfg is not None:
         from .harness.catalog_ai import enrich_catalog
 
-        rows = enrich_catalog(rows, path, images_dir, ai)
-    if announce and (ai is None or not getattr(ai, "available", False)):
+        rows = enrich_catalog(rows, path, images_dir, ai_cfg)
+    if announce and ai_cfg is None:
         msg = catalog_escalation(rows, ocr_ran=use_ocr)
         if msg:
             print(msg, file=sys.stderr)

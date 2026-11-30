@@ -31,6 +31,21 @@ def _safe(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_")[:80] or "image"
 
 
+def _unique_filename(stem: str, ext: str, used_files: set) -> str:
+    """Return a filename not yet present in ``used_files`` (case-insensitive)."""
+    candidate = f"{stem}.{ext}"
+    if candidate.lower() not in used_files:
+        used_files.add(candidate.lower())
+        return candidate
+    n = 2
+    while True:
+        candidate = f"{stem}_{n}.{ext}"
+        if candidate.lower() not in used_files:
+            used_files.add(candidate.lower())
+            return candidate
+        n += 1
+
+
 def _label_positions(page: Page) -> List[dict]:
     """Merged product labels on a page, each with a centre and baseline."""
     cands = []
@@ -145,7 +160,7 @@ def _export_pass(
     kinds: tuple,
 ) -> List[dict]:
     manifest: List[dict] = []
-    used_names: dict = {}
+    used_files: set = set()
     doc = pymupdf.open(path)
     try:
         for p in pages:
@@ -168,9 +183,7 @@ def _export_pass(
                 product = _associate(im.bbox, items) if associate else None
 
                 stem = _safe(product) if product else f"page{p.index + 1:03d}"
-                count = used_names.get(stem, 0) + 1
-                used_names[stem] = count
-                fname = f"{stem}.{d['ext']}" if count == 1 else f"{stem}_{count}.{d['ext']}"
+                fname = _unique_filename(stem, d["ext"], used_files)
                 with open(os.path.join(out_dir, fname), "wb") as f:
                     f.write(data)
 
@@ -223,7 +236,7 @@ def export_pptx_images(
     os.makedirs(out_dir, exist_ok=True)
     prs = Presentation(path)
     manifest: List[dict] = []
-    used_names: dict = {}
+    used_files: set = set()
     for i, slide in enumerate(prs.slides):
         title = _pptx_title(slide)
         slide_text = [sh.text_frame.text.strip() for sh in slide.shapes
@@ -248,9 +261,7 @@ def export_pptx_images(
             if ocr and not slide_text:
                 ocr_text = " \n".join(wd.text for wd in _ocr.ocr_image_words(blob))
             stem = _safe(title) if title else f"slide{i + 1:03d}"
-            count = used_names.get(stem, 0) + 1
-            used_names[stem] = count
-            fname = f"{stem}.{ext}" if count == 1 else f"{stem}_{count}.{ext}"
+            fname = _unique_filename(stem, ext, used_files)
             with open(os.path.join(out_dir, fname), "wb") as f:
                 f.write(blob)
             manifest.append({

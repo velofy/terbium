@@ -6,6 +6,7 @@ and hands back a single native table. The easy case, handled honestly.
 from __future__ import annotations
 
 import csv as _csv
+import io
 from typing import List, Optional
 
 from ..model.elements import Page
@@ -36,15 +37,14 @@ class CsvAdapter(DocumentAdapter):
         try:
             dialect = _csv.Sniffer().sniff(sample, delimiters=",;\t|")
         except _csv.Error:
-            dialect = _csv.excel
-            dialect.delimiter = "\t" if path.lower().endswith(".tsv") else ","
+            dialect = _csv.excel_tab if path.lower().endswith(".tsv") else _csv.excel
         try:
             has_header = _csv.Sniffer().has_header(sample)
         except _csv.Error:
             has_header = True
 
         rows: List[List[str]] = []
-        for i, row in enumerate(_csv.reader(text.splitlines(), dialect)):
+        for i, row in enumerate(_csv.reader(io.StringIO(text, newline=""), dialect)):
             if i >= _MAX_ROWS:
                 break
             rows.append([c.strip() for c in row])

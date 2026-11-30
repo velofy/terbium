@@ -104,10 +104,11 @@ def main(argv=None) -> int:
                 print(f"wrote {len(doc.records)} records -> {args.json}", file=sys.stderr)
             return 0
 
+        wrote_stdout = False
         if args.csv:
-            text = to_csv(doc.records)
             if args.csv == "-":
-                sys.stdout.write(text)
+                sys.stdout.write(to_csv(doc.records))
+                wrote_stdout = True
             else:
                 to_csv(doc.records, args.csv)
                 print(f"wrote {len(doc.records)} records -> {args.csv}", file=sys.stderr)
@@ -116,12 +117,16 @@ def main(argv=None) -> int:
             html_text = render_html(doc.records)
             if args.html == "-":
                 sys.stdout.write(html_text)
+                wrote_stdout = True
             else:
                 with open(args.html, "w", encoding="utf-8") as f:
                     f.write(html_text)
                 print(f"wrote HTML -> {args.html}", file=sys.stderr)
                 if args.open:
                     webbrowser.open(f"file://{os.path.abspath(args.html)}")
+
+        if wrote_stdout:
+            return 0
 
         shown = rows if args.limit == 0 else rows[: args.limit]
         table_rows = [[r.get(h, "") for h in headers] for r in shown]
@@ -141,23 +146,29 @@ def main(argv=None) -> int:
         )
     rows_data = build_catalog(args.file, images_dir=images_dir, ai=ai)
 
+    wrote_stdout = False
     if args.csv:
         if args.csv == "-":
             sys.stdout.write(to_catalog_csv(rows_data))
-            return 0
-        to_catalog_csv(rows_data, args.csv)
-        print(f"wrote {len(rows_data)} products -> {args.csv}", file=sys.stderr)
+            wrote_stdout = True
+        else:
+            to_catalog_csv(rows_data, args.csv)
+            print(f"wrote {len(rows_data)} products -> {args.csv}", file=sys.stderr)
 
     if args.html:
         html_text = render_html(rows_data)
         if args.html == "-":
             sys.stdout.write(html_text)
+            wrote_stdout = True
         else:
             with open(args.html, "w", encoding="utf-8") as f:
                 f.write(html_text)
             print(f"wrote HTML -> {args.html}", file=sys.stderr)
             if args.open:
                 webbrowser.open(f"file://{os.path.abspath(args.html)}")
+
+    if wrote_stdout:
+        return 0
 
     head = f"terbium {__version__}  ·  {args.file}  ·  {len(rows_data)} products"
     if images_dir:

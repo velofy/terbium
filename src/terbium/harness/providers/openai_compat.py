@@ -5,7 +5,7 @@ import base64
 import re
 from typing import Dict, Optional
 
-from .base import LLMProvider
+from .base import LLMProvider, sniff_image_mime
 
 
 def _is_o_series(model: str) -> bool:
@@ -49,10 +49,11 @@ class OpenAICompatProvider(LLMProvider):
         content = []
         if image_png:
             b64 = base64.b64encode(image_png).decode("ascii")
+            mime = sniff_image_mime(image_png)
             content.append(
                 {
                     "type": "image_url",
-                    "image_url": {"url": f"data:image/png;base64,{b64}"},
+                    "image_url": {"url": f"data:{mime};base64,{b64}"},
                 }
             )
         content.append({"type": "text", "text": prompt})
