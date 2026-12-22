@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://terbium.velofy.co/">Website</a> ·
   <a href="https://velofy.co/terbium/">Documentation</a> ·
   <a href="https://velofy.co/terbium/quickstart/">Quickstart</a> ·
   <a href="https://github.com/velofy/terbium/blob/main/CHANGELOG.md">Changelog</a> ·
