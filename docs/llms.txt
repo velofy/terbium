@@ -1,0 +1,31 @@
+# terbium
+
+> terbium is a Python library and command that turns catalogues, invoices, receipts, CVs, price lists and decks (PDF, PPTX, XLSX, CSV, images) into rows. It works from the position of each word, scores its confidence, and uses an AI model only when asked.
+
+Install: `pip install terbium-parse`. Free, MIT licence, made by Velofy.
+
+## Documentation
+
+- [Overview](https://velofy.co/terbium/)
+- [AI lane and routing](https://velofy.co/terbium/ai-and-routing/)
+- [The catalog table](https://velofy.co/terbium/catalog/)
+- [Changelog and status](https://velofy.co/terbium/changelog/)
+- [CLI reference](https://velofy.co/terbium/cli/)
+- [Confidence and escalation](https://velofy.co/terbium/confidence/)
+- [Invoices, receipts and resumes](https://velofy.co/terbium/documents/)
+- [Evaluation](https://velofy.co/terbium/evaluation/)
+- [Worked examples](https://velofy.co/terbium/examples/)
+- [Normalization and feeds](https://velofy.co/terbium/feeds/)
+- [File formats](https://velofy.co/terbium/formats/)
+- [How it works](https://velofy.co/terbium/how-it-works/)
+- [Pulling out images](https://velofy.co/terbium/images/)
+- [Installation](https://velofy.co/terbium/installation/)
+- [Python API reference](https://velofy.co/terbium/python-api/)
+- [Quickstart](https://velofy.co/terbium/quickstart/)
+- [Schemas](https://velofy.co/terbium/schemas/)
+- [Document taxonomy](https://velofy.co/terbium/taxonomy/)
+- [Troubleshooting and limits](https://velofy.co/terbium/troubleshooting/)
+
+## Source
+
+- [velofy/terbium](https://github.com/velofy/terbium)
