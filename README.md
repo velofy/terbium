@@ -126,6 +126,6 @@ python eval/category_bench.py
 
 ## License
 
-MIT. Built by [anishfyi](https://github.com/anishfyi). See [LICENSE](https://github.com/velofy/terbium/blob/main/LICENSE).
+MIT. Made by [Velofy](https://velofy.co/). Co-founder: [Anish Kr Singh](https://anishfyi.com/). See [LICENSE](https://github.com/velofy/terbium/blob/main/LICENSE).
 
 <div align="center"><sub>terbium · Tb · 65</sub></div>
